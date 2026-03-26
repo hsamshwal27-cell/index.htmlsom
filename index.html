@@ -1,0 +1,158 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>محور كوني - فطوم</title>
+    <style>
+        :root {
+            --sky: #87CEEB; --honey: #FFB347; --turq: #40E0D0; --brown: #8B4513;
+        }
+        * { margin: 0; padding: 0; box-sizing: border-box; font-family: sans-serif; -webkit-tap-highlight-color: transparent; }
+        body {
+            background: linear-gradient(to bottom, #aaddff, var(--sky));
+            height: 100vh; width: 100vw; overflow: hidden;
+            display: flex; justify-content: center; align-items: center;
+            position: relative; touch-action: none;
+        }
+        
+        /* غيوم متحركة */
+        .cloud {
+            position: absolute; background: white; border-radius: 50px; opacity: 0.7;
+            animation: move linear infinite; z-index: 1;
+        }
+        @keyframes move { from { right: -150px; } to { right: 110vw; } }
+
+        /* حاوية الشبكة السداسية المنتظمة */
+        .grid-container {
+            position: relative; z-index: 10; display: grid;
+            grid-template-columns: repeat(4, 60px); grid-template-rows: repeat(5, 52px);
+            gap: 10px; transition: 0.8s;
+        }
+        .hexagon {
+            width: 65px; height: 75px; background: var(--honey);
+            clip-path: polygon(50% 0%, 100% 25%, 100% 75%, 50% 100%, 0% 75%, 0% 25%);
+            cursor: pointer; transition: 0.4s ease;
+            display: flex; align-items: center; justify-content: center;
+        }
+        .hexagon.active { background: var(--turq); pointer-events: none; }
+        
+        /* تحول الشبكة للون البني (الحالة النهائية) */
+        .grid-container.is-final .hexagon { 
+            background: var(--brown) !important; 
+            animation: pulse 1.5s infinite alternate;
+        }
+        @keyframes pulse { from { transform: scale(1); } to { transform: scale(1.08); } }
+
+        /* النافذة المنبثقة (المودال) - مصلحة للأبعاد */
+        .overlay {
+            position: fixed; inset: 0; background: rgba(0,0,0,0.6); backdrop-filter: blur(5px);
+            z-index: 100; display: none; align-items: center; justify-content: center;
+            opacity: 0; transition: 0.3s;
+        }
+        .overlay.show { display: flex; opacity: 1; }
+        .modal {
+            background: white; width: 88%; max-width: 380px; padding: 25px; border-radius: 25px;
+            text-align: center; box-shadow: 0 15px 40px rgba(0,0,0,0.3); 
+            transform: scale(0.8); transition: 0.3s;
+            max-height: 80vh; display: flex; flex-direction: column;
+        }
+        .overlay.show .modal { transform: scale(1); }
+        .modal-body { overflow-y: auto; margin-bottom: 20px; padding: 5px; }
+        .modal p { font-size: 1.1rem; line-height: 1.7; color: #333; font-weight: bold; white-space: pre-wrap; }
+        .btn {
+            background: var(--turq); color: white; border: none; padding: 14px 0;
+            border-radius: 30px; font-weight: bold; cursor: pointer; width: 100%; font-size: 1.1rem;
+        }
+
+        .emoji { position: absolute; font-size: 2.5rem; z-index: 50; animation: fall linear forwards; pointer-events: none; }
+        @keyframes fall { to { transform: translateY(110vh) rotate(360deg); } }
+    </style>
+</head>
+<body>
+    <div id="clouds"></div>
+    <div class="grid-container" id="mainGrid"></div>
+
+    <div class="overlay" id="overlay">
+        <div class="modal">
+            <div class="modal-body">
+                <p id="msgText"></p>
+            </div>
+            <button class="btn" id="closeBtn">تم</button>
+        </div>
+    </div>
+
+    <audio id="snd" src="https://assets.mixkit.co/active_storage/sfx/2568/2568-preview.mp3"></audio>
+
+    <script>
+        const msgs = [
+            "يا محور كوني وكل دنيتي، كل سنة وأنتي طيبة يا فطوم 💛✨", "تسع شهور بس؟ ده أنا حاسس إن أرواحنا متآلفة يا أجمل 'ثموثي' 🫂❤️‍🩹",
+            "فاكرة 'حسام الطفل الخايس'؟ 😂 كانت أحلى بداية لأجمل حكاية 🍯✨", "يا بنتي وحبيبة بابي ودلوعة بابيتو، أنتي 'سرسورة' قلبي 🎀🌷",
+            "ضحكتك هي اللي بتهون عليا أي مر في حياتي 😭🤣 خليكي دايماً بتضحكي", "يا نقيّة يا ملاك، أنتي دعائي المستجاب والراحة اللي كنت بدور عليها 🤲🏻✨",
+            "علاقتنا دي 'سلتش سلتش' ومحدش في الكون يقدر يوصل لمستوانا 🫦💋", "يا 'توتي' أنتي أنثى حقيقية ومثيرة لدرجة تخطف العقل 🫦🔥",
+            "رقم 9 هو رقمنا المفضل.. سنة ميلادك وجبر خاطر بيكي 🐣✨", "يا 'يمه بنيتي' يا طاهرة، المتواضعة والذويقة 'يمّاي العين' 🧿💖",
+            "كلامنا وجرائدنا 'أفث' هي اللي مخلية حبنا نادر ومختلف 🌚✨", "يا 'فمتلي' حلمي نتجوز ونعيش حياة تجبر قلوبنا العمر كله 💍🏠",
+            "بحب صدقك وقناعتك، وبوعدك دايماً بمفاجآت تلمس روحك 🎁✨", "يا 'زوشتي' يا روح روحي، أنتي اللي بتفهميني وبتحتضنيني 🫂💗",
+            "سوسة قلبي، بلاش زعل.. محتاج دايماً أشوف الفيروزي في عينيكي 🩵🤎", "يا 'طفلة' قلبي اللي بتسمعني وتتقبلني زي ما أنا 🐥💅🏻",
+            "وفي الختام يا 'ثيثوتي'، الله يرعاكي ويخليكي ليا العمر كله 🥹❤️‍🔥"
+        ];
+        const bigMsg = `فاطمه حبيبتي يماي العين😭🙃احبچ والله وأسف علقصور وهاي مفاجأة جديدة حتى ارضيج وتعبت عليها اكثر من اي شي ثاني اتمنى بس تبتسمين هذا شي يكفيني وما انسة فضلج علي كم مرة سمعتي لي وسامحتيني وضحكتيني وونستيني بالاشياء العيب وكنتي وياي دائما انتي كل التاب مالتي انتي فعلا بجد محور حياتي بسببج من بعد الله ختمت القران لاول مرة وصليت بنصيحة منج صلاة اليلة القدر بمية ركعه وبسببج حسيت نفسي صح مو غلط لما جنت اكره الدمويين صح لازم اتجاهل بس انا جنت احس مشاعري تجاههم غلط مية بلمية بس بسببج انتي ارتاحيت انو اكو شخص يفهم اعمق نقاطي سمعتج دموعي وسمعتج كلام لاهلي ما كايله لان انتي اقرب شخص وعزيزة علية كل عام انتي بخير وكل يوم انتي بحفظ الرحمن يارب واحبج وشكرا الج وبسببج فتحت سجل مشاهدة اليوتيوب وشوي شوي دتتغير حياتي الالكترونية على كل مرة نولت دمعتج اتمنى اسوي شي يسعدج لدرجة من اذكر موضوع الدموع متتحسسين اريد اسوي شي يسعدج ينسيج كلشي يفرمت قلبج من الحزن او بلهجتنا يفطم قلبج من الحزن ويملأه بالسرور انتي فاطمه وساره مرة وحده جربي تفطمين قلبج من الالم وتملأينه بسورج وفبحتج لتقسين علنفسج يروح روحي😭🫂💗✨ اليوم ميلاد السعادة بحياتي`;
+        const emojis = ["💛","🩵","🩷","🧸","✨","🌷","🫂","❤️‍🔥","💗","🍭"];
+
+        let opened = 0;
+        const mainGrid = document.getElementById('mainGrid');
+        const overlay = document.getElementById('overlay');
+        const msgText = document.getElementById('msgText');
+        const snd = document.getElementById('snd');
+
+        // بناء الشبكة السداسية
+        for(let i=0; i<17; i++){
+            const h = document.createElement('div');
+            h.className = 'hexagon';
+            h.onclick = () => {
+                snd.currentTime = 0; snd.play();
+                if(mainGrid.classList.contains('is-final')) {
+                    msgText.innerText = bigMsg;
+                    overlay.classList.add('show');
+                } else {
+                    h.classList.add('active');
+                    msgText.innerText = msgs[i];
+                    overlay.classList.add('show');
+                    if(!h.dataset.clicked) {
+                        h.dataset.clicked = "true";
+                        opened++;
+                        if(opened === 17) setTimeout(() => mainGrid.classList.add('is-final'), 600);
+                    }
+                }
+            };
+            mainGrid.appendChild(h);
+        }
+
+        document.getElementById('closeBtn').onclick = () => {
+            overlay.classList.remove('show');
+            if(mainGrid.classList.contains('is-final') && msgText.innerText === bigMsg) startRain();
+        };
+
+        function startRain() {
+            setInterval(() => {
+                const e = document.createElement('div');
+                e.className = 'emoji';
+                e.innerText = emojis[Math.floor(Math.random()*emojis.length)];
+                e.style.left = Math.random()*90 + 'vw';
+                e.style.animationDuration = (Math.random()*2 + 2) + 's';
+                document.body.appendChild(e);
+                setTimeout(() => e.remove(), 4000);
+            }, 300);
+        }
+
+        for(let i=0; i<6; i++) {
+            const c = document.createElement('div');
+            c.className = 'cloud';
+            c.style.width = '100px'; c.style.height = '30px';
+            c.style.top = (Math.random()*80) + 'vh';
+            c.style.animationDuration = (Math.random()*20 + 20) + 's';
+            document.getElementById('clouds').appendChild(c);
+        }
+    </script>
+</body>
+</html>
